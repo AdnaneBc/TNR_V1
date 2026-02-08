@@ -21,5 +21,6 @@
       "matches": ["<all_urls>"],
       "js": ["content.js"]
     }
-  ]
+  ],
+  "devtools_page": "devtools.html"
 }

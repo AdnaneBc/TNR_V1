@@ -1,5 +1,5 @@
 /* ================================
-   TNR BACKGROUND - V1 STABLE
+   TNR BACKGROUND - STABLE V2
    ================================ */
 
 let trackingIndex = {};
@@ -7,7 +7,7 @@ let trackingIndex = {};
 console.log("[TNR BG] Background chargé");
 
 /* ================================
-   RESTORE INDEX
+   RESTORE INDEX ON START
    ================================ */
 
 chrome.storage.local.get("trackingIndex", (data) => {
@@ -29,7 +29,9 @@ chrome.storage.local.get("trackingIndex", (data) => {
    ================================ */
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  /* ========= STORE ========= */
+  /* ============================
+     STORE INDEX
+     ============================ */
 
   if (msg.type === "STORE_INDEX") {
     trackingIndex = msg.payload || {};
@@ -40,12 +42,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         Object.keys(trackingIndex).length,
         "pages",
       );
+
+      console.log(
+        "[TNR BG] Sample keys:",
+        Object.keys(trackingIndex).slice(0, 10),
+      );
     });
 
-    return;
+    sendResponse({ status: "ok" });
+
+    return true;
   }
 
-  /* ========= GET RULE ========= */
+  /* ============================
+     GET RULE
+     ============================ */
 
   if (msg.type === "GET_RULE") {
     const rule = trackingIndex[msg.key] || null;
@@ -55,31 +66,63 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  /* ========= EXEC TC_VARS ========= */
+  /* ============================
+     EXEC TC_VARS (CRITICAL)
+     ============================ */
 
   if (msg.type === "EXEC_TC_VARS") {
-    if (!sender.tab?.id) {
+    const tabId = msg.tabId; // 👈 TOUJOURS utiliser ça
+
+    if (!tabId) {
+      console.warn("[TNR BG] tabId manquant");
+
       sendResponse({ tc: null });
+
       return true;
     }
 
     chrome.scripting.executeScript(
       {
-        target: { tabId: sender.tab.id },
+        target: { tabId },
+
         world: "MAIN",
 
-        func: () => window.tc_vars || null,
+        func: () => {
+          return window.tc_vars || null;
+        },
       },
-      (res) => {
+      (results) => {
         if (chrome.runtime.lastError) {
+          console.error(
+            "[TNR BG] executeScript error:",
+            chrome.runtime.lastError.message,
+          );
+
           sendResponse({ tc: null });
+
           return;
         }
 
-        sendResponse({ tc: res?.[0]?.result || null });
+        if (!results || !results[0]) {
+          console.warn("[TNR BG] Aucun résultat injecté");
+
+          sendResponse({ tc: null });
+
+          return;
+        }
+
+        sendResponse({
+          tc: results[0].result || null,
+        });
       },
     );
 
-    return true;
+    return true; // async
   }
+
+  /* ============================
+     FALLBACK
+     ============================ */
+
+  console.warn("[TNR BG] Message inconnu :", msg);
 });
